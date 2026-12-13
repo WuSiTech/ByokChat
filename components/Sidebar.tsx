@@ -1,5 +1,4 @@
 import { useState, useRef } from "react";
-import { motion } from "framer-motion";
 import {
   Plus,
   MessageSquare,
@@ -89,16 +88,14 @@ export function Sidebar({
         />
       )}
 
-      <motion.aside
-        initial={false}
-        animate={{
-          x: isCollapsed ? -280 : 0,
-          opacity: isCollapsed ? 0 : 1,
-        }}
-        transition={{ type: "spring", damping: 20, stiffness: 300 }}
+      <aside
         className={cn(
           "h-screen glass-effect border-r flex flex-col overflow-hidden w-[280px]",
-          "fixed lg:relative z-40"
+          "fixed lg:relative z-40",
+          "transition-[transform,opacity] duration-300 ease-out",
+          isCollapsed
+            ? "-translate-x-[280px] opacity-0"
+            : "translate-x-0 opacity-100"
         )}
       >
         <div className="p-2 sm:p-3 md:p-4 border-b space-y-1.5 sm:space-y-2">
@@ -186,7 +183,7 @@ export function Sidebar({
             Settings
           </Button>
         </div>
-      </motion.aside>
+      </aside>
     </>
   );
 }

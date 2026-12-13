@@ -35,27 +35,27 @@ export const MermaidDiagram = memo(
       const id = `mermaid-${Math.random().toString(36).substr(2, 9)}`;
 
       const renderDiagram = async () => {
-        try {
-          const existingError = document.getElementById("dmermaid-error");
-          if (existingError) {
-            existingError.remove();
+        // mermaid.render() leaves a measurement node behind; drop the ones it
+        // creates for this render instead of polling the whole document.
+        const removeArtifacts = () => {
+          for (const artifactId of [id, `d${id}`, "dmermaid-error"]) {
+            document.getElementById(artifactId)?.remove();
           }
+        };
 
+        try {
+          removeArtifacts();
           const result = await mermaid.render(id, code);
           setSvg(result.svg);
           setIsRendering(false);
         } catch (err) {
           console.error("Mermaid rendering error:", err);
-
-          const errorDiv = document.getElementById("dmermaid-error");
-          if (errorDiv) {
-            errorDiv.remove();
-          }
-
           setError(
             err instanceof Error ? err.message : "Invalid diagram syntax"
           );
           setIsRendering(false);
+        } finally {
+          removeArtifacts();
         }
       };
 
@@ -67,25 +67,6 @@ export const MermaidDiagram = memo(
         ref.current.innerHTML = svg;
       }
     }, [svg]);
-
-    useEffect(() => {
-      const cleanupErrors = () => {
-        const errorDivs = document.querySelectorAll(
-          '#dmermaid-error, [id^="mermaid-"]'
-        );
-        errorDivs.forEach((div) => {
-          if (
-            div.textContent?.includes("Syntax error") ||
-            div.textContent?.includes("mermaid version")
-          ) {
-            div.remove();
-          }
-        });
-      };
-
-      const interval = setInterval(cleanupErrors, 100);
-      return () => clearInterval(interval);
-    }, []);
 
     if (error) {
       return (

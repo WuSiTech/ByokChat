@@ -1,5 +1,4 @@
-import { memo, useState } from "react";
-import { motion } from "framer-motion";
+﻿import { memo, useState } from "react";
 import { Copy, Trash2, Check, User, Bot } from "lucide-react";
 import { Message, ChatSession } from "@/types/chat";
 import { MarkdownContent } from "./MarkdownContent";
@@ -16,7 +15,6 @@ export const MessageBubble = memo(
   function MessageBubble({ message }: MessageBubbleProps) {
     const isUser = message.role === "user";
     const [copied, setCopied] = useState(false);
-    const { messages, currentChatId } = useChatStore();
 
     const handleCopy = async () => {
       try {
@@ -30,6 +28,9 @@ export const MessageBubble = memo(
     };
 
     const handleDelete = async () => {
+      // Read the store imperatively so this component does not subscribe to it:
+      // a whole-store subscription re-rendered every bubble on every message.
+      const { currentChatId, messages } = useChatStore.getState();
       if (!currentChatId) return;
 
       if (confirm("Delete this message?")) {
@@ -68,12 +69,13 @@ export const MessageBubble = memo(
     };
 
     return (
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3 }}
+      <div
         className={cn(
           "group/message w-full",
+          "animate-in fade-in slide-in-from-bottom-2 duration-300",
+          // Skip layout/paint for messages scrolled out of view; the browser
+          // still keeps their box so the scrollbar does not jump.
+          "[content-visibility:auto] [contain-intrinsic-size:auto_160px]",
           isUser ? "bg-transparent" : "bg-muted/30"
         )}
       >
@@ -161,7 +163,7 @@ export const MessageBubble = memo(
             </div>
           </div>
         </div>
-      </motion.div>
+      </div>
     );
   },
   (prevProps, nextProps) => {

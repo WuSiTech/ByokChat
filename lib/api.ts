@@ -1,6 +1,12 @@
 import { ChatSession, Message, ChatContextMessage } from "@/types/chat";
 import { useProviderStore } from "@/store/providerStore";
 import { useSettingsStore } from "@/store/settingsStore";
+import { consumeStream } from "./stream";
+
+export interface SendHandlers {
+  /** Called with the accumulated text as tokens arrive. Enables streaming. */
+  onDelta?: (accumulated: string) => void;
+}
 
 function isCloudflareProvider(provider: any): boolean {
   return !!provider.workerUrl;
@@ -18,8 +24,38 @@ function getChatEndpoint(provider: any): string {
   return baseUrl + "/chat/completions";
 }
 
-async function rotateCloudflareIndex(provider: any): Promise<number> {
-  if (!isCloudflareProvider(provider) || !provider.maxIndex) {
+/** Normalises the non-streaming response shapes of the supported providers. */
+function contentFromJson(
+  data: any,
+  provider: any
+): { content: string; tokenCount?: number } {
+  if (isCloudflareProvider(provider)) {
+    if (data?.output) {
+      const messageOutput = data.output.find((o: any) => o.type === "message");
+      const textContent = messageOutput?.content?.find(
+        (c: any) => c.type === "output_text"
+      );
+      return {
+        content: textContent?.text || "No response",
+        tokenCount: data.usage?.total_tokens,
+      };
+    }
+    if (data?.choices) {
+      return {
+        content: data.choices?.[0]?.message?.content || "No response",
+        tokenCount: data.usage?.total_tokens,
+      };
+    }
+    return { content: "No response" };
+  }
+
+  return {
+    content: data?.choices?.[0]?.message?.content || "No response",
+    tokenCount: data?.usage?.total_tokens,
+  };
+}
+
+async function rotateCloudflareIndex(provider: any): Promise<number> {  if (!isCloudflareProvider(provider) || !provider.maxIndex) {
     return 0;
   }
 
@@ -37,7 +73,8 @@ async function rotateCloudflareIndex(provider: any): Promise<number> {
 export async function sendChatMessage(
   chat: ChatSession,
   userMessage: string,
-  messages: Message[]
+  messages: Message[],
+  handlers?: SendHandlers
 ): Promise<{ content: string; tokenCount?: number }> {
   const { getProvider, rotateKey } = useProviderStore.getState();
   const {
@@ -137,11 +174,28 @@ export async function sendChatMessage(
         headers["Authorization"] = `Bearer ${keyToUse}`;
       }
 
-      const response = await fetch(apiUrl, {
+      const wantsStream = typeof handlers?.onDelta === "function";
+
+      let response = await fetch(apiUrl, {
         method: "POST",
         headers,
-        body: JSON.stringify(requestBody),
+        body: JSON.stringify(
+          wantsStream ? { ...requestBody, stream: true } : requestBody
+        ),
       });
+
+      // Gateways that do not understand the `stream` flag answer 400/422.
+      // Retry the same key once without it instead of burning an attempt.
+      if (
+        wantsStream &&
+        (response.status === 400 || response.status === 422)
+      ) {
+        response = await fetch(apiUrl, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(requestBody),
+        });
+      }
 
       if (!response.ok) {
         if (response.status === 429 || response.status === 401) {
@@ -153,29 +207,39 @@ export async function sendChatMessage(
         throw new Error(`API error: ${response.status} ${errorText}`);
       }
 
-      const data = await response.json();
-
       let content: string;
       let tokenCount: number | undefined;
 
-      if (isCloudflareProvider(provider)) {
-        if (data.output) {
-          const messageOutput = data.output.find(
-            (o: any) => o.type === "message"
-          );
-          const textContent = messageOutput?.content?.find(
-            (c: any) => c.type === "output_text"
-          );
-          content = textContent?.text || "No response";
-        } else if (data.choices) {
-          content = data.choices?.[0]?.message?.content || "No response";
+      const contentType = response.headers.get("content-type") || "";
+
+      if (contentType.includes("text/event-stream")) {
+        const streamed = await consumeStream(response, handlers?.onDelta);
+
+        if (streamed.content) {
+          content = streamed.content;
+          tokenCount = streamed.tokenCount;
         } else {
-          content = "No response";
+          // A gateway announced SSE but never sent a usable delta; ask again
+          // for a plain JSON answer rather than returning an empty message.
+          const fallback = await fetch(apiUrl, {
+            method: "POST",
+            headers,
+            body: JSON.stringify(requestBody),
+          });
+
+          if (!fallback.ok) {
+            throw new Error(
+              `API error: ${fallback.status} ${await fallback.text()}`
+            );
+          }
+
+          ({ content, tokenCount } = contentFromJson(await fallback.json(), provider));
         }
-        tokenCount = data.usage?.total_tokens;
       } else {
-        content = data.choices?.[0]?.message?.content || "No response";
-        tokenCount = data.usage?.total_tokens;
+        ({ content, tokenCount } = contentFromJson(
+          await response.json(),
+          provider
+        ));
       }
 
       if (shouldSummarize) {

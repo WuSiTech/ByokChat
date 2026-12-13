@@ -1,32 +1,50 @@
 import { useState, useRef, useEffect } from "react";
-import { Send, Loader2, StopCircle } from "lucide-react";
+import { Send, Loader2, StopCircle, Bot } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useChatStore } from "@/store/chatStore";
 import { MessageBubble } from "./MessageBubble";
+import { MarkdownContent } from "./MarkdownContent";
 import { sendChatMessage } from "@/lib/api";
 import toast from "react-hot-toast";
 import { cn } from "@/lib/utils";
 
 export function ChatWindow() {
-  const { currentChatId, messages, chats, addMessage } = useChatStore();
+  // Selector subscriptions: the whole-store destructure used to re-render on
+  // every unrelated store write.
+  const currentChatId = useChatStore((state) => state.currentChatId);
+  const messages = useChatStore((state) => state.messages);
+  const chats = useChatStore((state) => state.chats);
+  const addMessage = useChatStore((state) => state.addMessage);
+
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [streamingText, setStreamingText] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const lastStreamPaint = useRef(0);
 
   const currentChat = chats.find((c) => c.id === currentChatId);
   const currentMessages = currentChatId ? messages[currentChatId] || [] : [];
 
   useEffect(() => {
-    if (scrollRef.current) {
-      const scrollElement = scrollRef.current;
+    const scrollElement = scrollRef.current;
+    if (!scrollElement) return;
+
+    // Follow the stream only while the user is already near the bottom.
+    const nearBottom =
+      scrollElement.scrollHeight -
+        scrollElement.scrollTop -
+        scrollElement.clientHeight <
+      160;
+
+    if (nearBottom) {
       scrollElement.scrollTo({
         top: scrollElement.scrollHeight,
-        behavior: "smooth",
+        behavior: streamingText ? "auto" : "smooth",
       });
     }
-  }, [currentMessages]);
+  }, [currentMessages, streamingText]);
 
   useEffect(() => {
     if (textareaRef.current) {
@@ -58,15 +76,15 @@ export function ChatWindow() {
         .split(/\s+/)
         .filter((w) => w.length > 0).length;
       if (wordCount > currentChat.maxInputWords) {
-        toast.error(
-          `Message exceeds word limit of ${currentChat.maxInputWords}`
-        );
+        toast.error(`Message exceeds word limit of ${currentChat.maxInputWords}`);
         return;
       }
     }
 
     setInput("");
     setIsLoading(true);
+    setStreamingText("");
+    lastStreamPaint.current = 0;
 
     try {
       await addMessage({
@@ -78,7 +96,17 @@ export function ChatWindow() {
       const response = await sendChatMessage(
         currentChat,
         userMessage,
-        currentMessages
+        currentMessages,
+        {
+          onDelta: (accumulated) => {
+            // Repaint at most ~10x/s; re-parsing markdown per token would be
+            // far more expensive than the streaming itself.
+            const now = performance.now();
+            if (now - lastStreamPaint.current < 100) return;
+            lastStreamPaint.current = now;
+            setStreamingText(accumulated);
+          },
+        }
       );
 
       await addMessage({
@@ -92,6 +120,7 @@ export function ChatWindow() {
         error instanceof Error ? error.message : "Failed to send message"
       );
     } finally {
+      setStreamingText("");
       setIsLoading(false);
     }
   };
@@ -168,7 +197,27 @@ export function ChatWindow() {
                 <MessageBubble key={message.id} message={message} />
               ))
           )}
-          {isLoading && (
+          {}
+          {streamingText && (
+            <div className="w-full bg-muted/30">
+              <div className="max-w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+                <div className="flex items-start gap-3 sm:gap-4">
+                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center shrink-0 bg-muted border border-border">
+                    <Bot className="w-4 h-4 sm:w-5 sm:h-5" />
+                  </div>
+                  <div className="flex-1 min-w-0 space-y-2">
+                    <span className="text-sm font-semibold text-foreground">
+                      AI
+                    </span>
+                    <div className="markdown-content w-full max-w-full min-w-0 text-foreground leading-relaxed">
+                      <MarkdownContent content={streamingText} />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+          {isLoading && !streamingText && (
             <div className="flex items-start gap-3 sm:gap-4">
               <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center shrink-0">
                 <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
