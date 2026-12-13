@@ -1,62 +1,35 @@
-import { memo, useMemo } from "react";
+import { memo, useEffect, useMemo, useState, type ComponentType } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkMath from "remark-math";
 import remarkGfm from "remark-gfm";
-import rehypeKatex from "rehype-katex";
 import rehypeRaw from "rehype-raw";
-import { Light as SyntaxHighlighter } from "react-syntax-highlighter";
-import { atomOneDark } from "react-syntax-highlighter/dist/esm/styles/hljs";
-import { MermaidDiagram } from "./MermaidDiagram";
+import dynamic from "next/dynamic";
 import { Copy, Check } from "lucide-react";
-import { useState } from "react";
 import { Button } from "./ui/button";
 
-// Import languages for highlight.js (no refractor dependency)
-import javascript from "react-syntax-highlighter/dist/esm/languages/hljs/javascript";
-import typescript from "react-syntax-highlighter/dist/esm/languages/hljs/typescript";
-import python from "react-syntax-highlighter/dist/esm/languages/hljs/python";
-import java from "react-syntax-highlighter/dist/esm/languages/hljs/java";
-import c from "react-syntax-highlighter/dist/esm/languages/hljs/c";
-import cpp from "react-syntax-highlighter/dist/esm/languages/hljs/cpp";
-import csharp from "react-syntax-highlighter/dist/esm/languages/hljs/csharp";
-import php from "react-syntax-highlighter/dist/esm/languages/hljs/php";
-import ruby from "react-syntax-highlighter/dist/esm/languages/hljs/ruby";
-import go from "react-syntax-highlighter/dist/esm/languages/hljs/go";
-import rust from "react-syntax-highlighter/dist/esm/languages/hljs/rust";
-import sql from "react-syntax-highlighter/dist/esm/languages/hljs/sql";
-import bash from "react-syntax-highlighter/dist/esm/languages/hljs/bash";
-import json from "react-syntax-highlighter/dist/esm/languages/hljs/json";
-import yaml from "react-syntax-highlighter/dist/esm/languages/hljs/yaml";
-import markdown from "react-syntax-highlighter/dist/esm/languages/hljs/markdown";
-import css from "react-syntax-highlighter/dist/esm/languages/hljs/css";
-import xml from "react-syntax-highlighter/dist/esm/languages/hljs/xml";
+// KaTeX styles ship with this module instead of the global stylesheet, so only
+// routes that actually render markdown have to download them.
+import "katex/dist/katex.min.css";
 
-// Register languages
-SyntaxHighlighter.registerLanguage("javascript", javascript);
-SyntaxHighlighter.registerLanguage("typescript", typescript);
-SyntaxHighlighter.registerLanguage("python", python);
-SyntaxHighlighter.registerLanguage("java", java);
-SyntaxHighlighter.registerLanguage("c", c);
-SyntaxHighlighter.registerLanguage("cpp", cpp);
-SyntaxHighlighter.registerLanguage("csharp", csharp);
-SyntaxHighlighter.registerLanguage("php", php);
-SyntaxHighlighter.registerLanguage("ruby", ruby);
-SyntaxHighlighter.registerLanguage("go", go);
-SyntaxHighlighter.registerLanguage("rust", rust);
-SyntaxHighlighter.registerLanguage("sql", sql);
-SyntaxHighlighter.registerLanguage("bash", bash);
-SyntaxHighlighter.registerLanguage("json", json);
-SyntaxHighlighter.registerLanguage("yaml", yaml);
-SyntaxHighlighter.registerLanguage("markdown", markdown);
-SyntaxHighlighter.registerLanguage("css", css);
-SyntaxHighlighter.registerLanguage("html", xml);
-SyntaxHighlighter.registerLanguage("xml", xml);
-SyntaxHighlighter.registerLanguage("jsx", javascript); // Use javascript for JSX
-SyntaxHighlighter.registerLanguage("tsx", typescript); // Use typescript for TSX
+// Diagrams are only fetched when a ```mermaid block shows up.
+const MermaidDiagram = dynamic(
+  () => import("./MermaidDiagram").then((m) => m.MermaidDiagram),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="my-4 h-24 animate-pulse rounded-lg bg-muted/40" />
+    ),
+  }
+);
+
 
 interface MarkdownRendererProps {
   content: string;
 }
+
+type RehypePlugins = NonNullable<
+  React.ComponentProps<typeof ReactMarkdown>["rehypePlugins"]
+>;
 
 export const MarkdownRenderer = memo(
   function MarkdownRenderer({ content }: MarkdownRendererProps) {
@@ -79,11 +52,36 @@ export const MarkdownRenderer = memo(
       return processed;
     }, [content]);
 
+    // KaTeX's renderer is ~74 KB gzip. Messages without math never fetch it.
+    const hasMath = useMemo(
+      () => /\$[\s\S]*?\$|\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]/.test(content),
+      [content]
+    );
+    const [katexPlugin, setKatexPlugin] = useState<
+      RehypePlugins[number] | null
+    >(null);
+
+    useEffect(() => {
+      if (!hasMath) return;
+      let cancelled = false;
+      import("rehype-katex").then((mod) => {
+        if (!cancelled) setKatexPlugin(() => mod.default as any);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [hasMath]);
+
+    const rehypePlugins = useMemo<RehypePlugins>(
+      () => (katexPlugin ? [katexPlugin, rehypeRaw] : [rehypeRaw]),
+      [katexPlugin]
+    );
+
     return (
       <div className="markdown-content w-full max-w-full min-w-0">
         <ReactMarkdown
           remarkPlugins={[remarkMath, remarkGfm]}
-          rehypePlugins={[rehypeKatex, rehypeRaw]}
+          rehypePlugins={rehypePlugins}
           components={{
             code({ node, className, children, ...props }: any) {
               const match = /language-(\w+)/.exec(className || "");
@@ -283,6 +281,21 @@ export const MarkdownRenderer = memo(
 const CodeBlock = memo(
   function CodeBlock({ language, code }: { language: string; code: string }) {
     const [copied, setCopied] = useState(false);
+    // highlight.js + 18 grammars are ~130 KB gzip; load them on first code block.
+    const [Highlighter, setHighlighter] = useState<ComponentType<{
+      language: string;
+      code: string;
+    }> | null>(null);
+
+    useEffect(() => {
+      let cancelled = false;
+      import("./CodeHighlighter").then((mod) => {
+        if (!cancelled) setHighlighter(() => mod.CodeHighlighter);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, []);
 
     const handleCopy = () => {
       navigator.clipboard.writeText(code);
@@ -305,26 +318,13 @@ const CodeBlock = memo(
           )}
         </Button>
         <div className="overflow-x-auto rounded-md sm:rounded-lg max-w-full scrollbar-thin">
-          <SyntaxHighlighter
-            style={atomOneDark}
-            language={language || "text"}
-            PreTag="div"
-            className="!my-0 !rounded-md sm:!rounded-lg text-xs sm:text-sm"
-            customStyle={{
-              margin: 0,
-              borderRadius: "0.375rem",
-              padding: "0.75rem",
-              maxWidth: "100%",
-              fontSize: "inherit",
-            }}
-            codeTagProps={{
-              style: {
-                fontSize: "inherit",
-              },
-            }}
-          >
-            {code}
-          </SyntaxHighlighter>
+          {Highlighter ? (
+            <Highlighter language={language || "text"} code={code} />
+          ) : (
+            <pre className="m-0 rounded-md p-3 text-xs sm:text-sm">
+              <code>{code}</code>
+            </pre>
+          )}
         </div>
       </div>
     );

@@ -27,20 +27,18 @@ export default function Home() {
   const { loadSettings, theme } = useSettingsStore();
 
   useEffect(() => {
-    const initApp = async () => {
-      const minLoadTime = 2000;
-      const startTime = Date.now();
+    let cancelled = false;
 
-      await Promise.all([loadChats(), loadProviders(), loadSettings()]);
+    // Show the chat as soon as local storage has loaded. The previous version
+    // also forced a 2s minimum so a fake progress bar could play, which made
+    // the app feel slow on every single visit.
+    Promise.all([loadChats(), loadProviders(), loadSettings()]).finally(() => {
+      if (!cancelled) setIsLoading(false);
+    });
 
-      const elapsed = Date.now() - startTime;
-      const remaining = Math.max(0, minLoadTime - elapsed);
-
-      await new Promise((resolve) => setTimeout(resolve, remaining));
-      setIsLoading(false);
+    return () => {
+      cancelled = true;
     };
-
-    initApp();
   }, [loadChats, loadProviders, loadSettings]);
 
   useEffect(() => {

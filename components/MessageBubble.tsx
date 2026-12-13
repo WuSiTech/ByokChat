@@ -2,7 +2,7 @@ import { memo, useState } from "react";
 import { motion } from "framer-motion";
 import { Copy, Trash2, Check, User, Bot } from "lucide-react";
 import { Message, ChatSession } from "@/types/chat";
-import { MarkdownRenderer } from "./MarkdownRenderer";
+import { MarkdownContent } from "./MarkdownContent";
 import { Button } from "./ui/button";
 import { useChatStore } from "@/store/chatStore";
 import { cn } from "@/lib/utils";
@@ -116,7 +116,7 @@ export const MessageBubble = memo(
                   </div>
                 ) : (
                   <div className="w-full overflow-hidden">
-                    <MarkdownRenderer content={message.content} />
+                    <MarkdownContent content={message.content} />
                   </div>
                 )}
               </div>
