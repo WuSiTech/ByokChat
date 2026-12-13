@@ -1,6 +1,5 @@
-﻿"use client";
+"use client";
 
-import { motion } from "framer-motion";
 import Link from "next/link";
 import { memo, useMemo, Suspense } from "react";
 import {
@@ -20,6 +19,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { useDecorativeEffects } from "@/hooks/use-decorative-effects";
 
 import dynamic from "next/dynamic";
 
@@ -102,6 +102,8 @@ const FeatureCard = memo(
 FeatureCard.displayName = "FeatureCard";
 
 export default function LandingPage() {
+  const effectsEnabled = useDecorativeEffects();
+
   const features = useMemo(
     () => [
       {
@@ -179,62 +181,62 @@ export default function LandingPage() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-950 via-gray-900 to-black text-white overflow-x-hidden scroll-smooth">
       {}
-      <Suspense fallback={null}>
-        <ClickSpark
-          sparkColor="#60a5fa"
-          sparkSize={12}
-          sparkRadius={20}
-          sparkCount={8}
-          duration={500}
-          easing="ease-out"
-          extraScale={1.2}
-        />
-      </Suspense>
-
-      {}
-      <Suspense fallback={null}>
-        <TargetCursor />
-      </Suspense>
-
-      {}
-      <Suspense fallback={null}>
-        <div className="fixed inset-0 pointer-events-none opacity-10 z-0 will-change-transform">
-          <MagnetLines
-            lineColor="rgba(59, 130, 246, 0.5)"
-            lineWidth="0.3vmin"
-            rows={15}
-            columns={15}
-            containerSize="100%"
+      {effectsEnabled && (
+        <Suspense fallback={null}>
+          <ClickSpark
+            sparkColor="#60a5fa"
+            sparkSize={12}
+            sparkRadius={20}
+            sparkCount={8}
+            duration={500}
+            easing="ease-out"
+            extraScale={1.2}
           />
-        </div>
-      </Suspense>
+        </Suspense>
+      )}
 
       {}
-      <Suspense fallback={null}>
-        <div className="fixed top-20 right-10 md:right-20 w-64 h-64 pointer-events-none opacity-20 blur-2xl z-0 will-change-transform">
-          <Orb hue={220} hoverIntensity={0.2} rotateOnHover={false} />
-        </div>
-      </Suspense>
+      {effectsEnabled && (
+        <Suspense fallback={null}>
+          <TargetCursor />
+        </Suspense>
+      )}
+
+      {}
+      {effectsEnabled && (
+        <Suspense fallback={null}>
+          <div className="fixed inset-0 pointer-events-none opacity-10 z-0 will-change-transform">
+            <MagnetLines
+              lineColor="rgba(59, 130, 246, 0.5)"
+              lineWidth="0.3vmin"
+              rows={15}
+              columns={15}
+              containerSize="100%"
+            />
+          </div>
+        </Suspense>
+      )}
+
+      {}
+      {effectsEnabled && (
+        <Suspense fallback={null}>
+          <div className="fixed top-20 right-10 md:right-20 w-64 h-64 pointer-events-none opacity-20 blur-2xl z-0 will-change-transform">
+            <Orb hue={220} hoverIntensity={0.2} rotateOnHover={false} />
+          </div>
+        </Suspense>
+      )}
 
       {}
       <nav className="relative z-10 border-b border-white/10 backdrop-blur-sm">
         <div className="container mx-auto px-4 sm:px-6 py-4 flex justify-between items-center">
-          <motion.div
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            className="flex items-center gap-2"
-          >
+          <div className="flex items-center gap-2 animate-in fade-in slide-in-from-left-4 duration-500">
             <Key className="w-6 h-6 sm:w-8 sm:h-8 text-blue-400" />
             <span className="text-xl sm:text-2xl font-bold bg-gradient-to-r from-blue-400 to-cyan-400 bg-clip-text text-transparent">
               BYOK Chat
             </span>
-          </motion.div>
+          </div>
 
-          <motion.div
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            className="flex items-center gap-2 sm:gap-4"
-          >
+          <div className="flex items-center gap-2 sm:gap-4 animate-in fade-in slide-in-from-right-4 duration-500">
             <Link
               href="https://github.com/0xarchit/ByokChat"
               target="_blank"
@@ -248,7 +250,7 @@ export default function LandingPage() {
                 <ArrowRight className="ml-1 sm:ml-2 w-3 h-3 sm:w-4 sm:h-4" />
               </Button>
             </Link>
-          </motion.div>
+          </div>
         </div>
       </nav>
 
@@ -256,30 +258,31 @@ export default function LandingPage() {
       <section className="relative z-10 container mx-auto px-4 sm:px-6 py-16 sm:py-20 lg:py-32">
         <div className="text-center max-w-5xl mx-auto">
           <AnimatedContent distance={50} duration={1}>
-            <motion.div
-              initial={{ scale: 0 }}
-              animate={{ scale: 1 }}
-              transition={{ delay: 0.2, type: "spring", stiffness: 200 }}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-blue-500/10 border border-blue-500/20 mb-8"
-            >
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-blue-500/10 border border-blue-500/20 mb-8 animate-in zoom-in-50 fade-in duration-500 delay-200">
               <Sparkles className="w-4 h-4 text-blue-400" />
               <span className="text-sm text-blue-300">
                 Open Source AI Chat Platform
               </span>
-            </motion.div>
+            </div>
           </AnimatedContent>
 
           <AnimatedContent distance={80} duration={1} delay={0.3}>
             <div className="cursor-target mb-8 w-full flex items-center justify-center px-4">
               <div className="max-w-full flex justify-center items-center">
-                <FuzzyText
-                  fontSize="clamp(1.5rem, 5vw, 3.5rem)"
-                  fontWeight={900}
-                  color="#fff"
-                  enableHover={true}
-                >
-                  Your Keys, Your Privacy, Your AI Assistant
-                </FuzzyText>
+                {effectsEnabled ? (
+                  <FuzzyText
+                    fontSize="clamp(1.5rem, 5vw, 3.5rem)"
+                    fontWeight={900}
+                    color="#fff"
+                    enableHover={true}
+                  >
+                    Your Keys, Your Privacy, Your AI Assistant
+                  </FuzzyText>
+                ) : (
+                  <h1 className="mb-6 bg-gradient-to-r from-white via-blue-100 to-cyan-100 bg-clip-text text-3xl font-bold leading-tight text-transparent sm:text-4xl lg:text-5xl">
+                    Your Keys, Your Privacy, Your AI Assistant
+                  </h1>
+                )}
               </div>
             </div>
           </AnimatedContent>
